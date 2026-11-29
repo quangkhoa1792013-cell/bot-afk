@@ -1,0 +1,61 @@
+# --- binary (build bằng GitHub Actions hoặc tải release) --- root-chỉ, tránh nuốt cả thư mục source ---
+/MinecraftClient
+/MinecraftClient-*
+/MinecraftClient.patched
+*.dll
+*.exe
+
+# --- thư mục cục bộ ---
+backups/
+khoaddd/
+logs/
+__pycache__/
+**/__pycache__/
+caddy/runtime/
+
+# --- artifact build của mcc-src ---
+mcc-src/**/bin/
+mcc-src/**/obj/
+mcc-src/**/.dotnet/
+mcc-src/.vs/
+mcctest/
+# --- dữ liệu capture/log debug ---
+scripts/proxy/*.bin
+scripts/proxy/*.log
+scripts/proxy/nohup.out
+scripts/*.log
+nohup.out
+*.pcap
+
+# --- file cá nhân/runtime (chỉ ở máy, không đưa vào repo) ---
+/.download_on
+/MinecraftClient.backup.ini
+/geasf.ini
+/bots.conf
+/bots/geasf.sh
+/bots/geasf_tmux.sh
+/bots/geasf.bat
+/bots/geasf.ps1
+/bots/geasf.backup.ini
+/scripts/
+/systemd/
+/caddy/
+/download-*.log
+*.old
+.bot-sandbox-*/ 
+*.log
+log/
+
+# --- generated backups and local test binaries ---
+*.tar.zst
+*.tar.gz
+/mcctest/
+**/MinecraftClient-linux-*
+**/MinecraftClient-win-*
+**/MinecraftClient.exe
+/MinecraftClient
+/opencode*.json
+/test.json
+/session-*.md
+/data/*.db-wal
+/.bot-sandbox-*/
