@@ -842,7 +842,7 @@ namespace MinecraftClient.Tui
             if (_lastCtrlCTicks > 0 && elapsed < CtrlCDoublePressMsec)
             {
                 HideNotification();
-                TuiConsoleBackend.Instance?.Shutdown();
+                Program.Exit();
                 return;
             }
 

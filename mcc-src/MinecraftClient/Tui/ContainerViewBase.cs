@@ -37,6 +37,7 @@ namespace MinecraftClient.Tui
         protected TextBlock _titleText = null!;
         protected Border _infoDetailBorder = null!;
         protected TextBlock _infoDetailText = null!;
+        private ScrollViewer _itemDetailScroll = null!;
         protected TextBlock _cursorItemText = null!;
         protected TextBlock _helpText = null!;
 
@@ -125,6 +126,13 @@ namespace MinecraftClient.Tui
                 Background = Brushes.Transparent,
                 Padding = new Thickness(0),
                 Child = _infoDetailText,
+            };
+            _itemDetailScroll = new ScrollViewer
+            {
+                Content = _infoDetailBorder,
+                MaxHeight = Math.Max(4, termH / 2),
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             };
 
             _cursorItemText = new TextBlock
@@ -289,7 +297,7 @@ namespace MinecraftClient.Tui
                     Children =
                     {
                         new TextBlock { Text = Translations.tui_inventory_item_info, FontWeight = FontWeight.Bold, Foreground = Brushes.Cyan },
-                        _infoDetailBorder,
+                        _itemDetailScroll,
                         new TextBlock { Text = Translations.tui_inventory_held_item, FontWeight = FontWeight.Bold, Foreground = Brushes.Yellow, Margin = new Thickness(0, 1, 0, 0) },
                         _cursorItemText,
                         new TextBlock { Text = Translations.tui_inventory_controls, FontWeight = FontWeight.Bold, Foreground = Brushes.Green, Margin = new Thickness(0, 1, 0, 0) },
@@ -387,6 +395,7 @@ namespace MinecraftClient.Tui
             {
                 Width = _slotW,
                 Height = _slotH,
+                Focusable = true,
                 Background = GetSlotBg(slot.IsEmpty, r, c),
                 Child = new Panel
                 {
@@ -399,11 +408,12 @@ namespace MinecraftClient.Tui
             border.PointerEntered += OnSlotPointerEnter;
             border.PointerExited += OnSlotPointerExit;
             border.PointerMoved += OnSlotPointerMoved;
+            border.GotFocus += (_, _) => SetHover(border, slot);
 
             slot.PropertyChanged += (_, _) =>
             {
                 ApplySlotVisual(slot, nameTb, countTb);
-                border.Background = GetSlotBg(slot.IsEmpty, r, c);
+                border.Background = _lastHoveredSlotBorder == border ? BrSlotHover : GetSlotBg(slot.IsEmpty, r, c);
             };
 
             return border;
@@ -488,6 +498,12 @@ namespace MinecraftClient.Tui
 
         protected void SetHover(Border border, SlotViewModel slot)
         {
+            if (_lastHoveredSlotBorder == border)
+            {
+                border.Background = BrSlotHover;
+                return;
+            }
+
             if (_lastHoveredSlotBorder != null && _lastHoveredSlotBorder != border)
             {
                 if (_lastHoveredSlotBorder.Tag is (SlotViewModel oldSlot, int or, int oc))
@@ -497,6 +513,7 @@ namespace MinecraftClient.Tui
             _lastHoveredSlotBorder = border;
             border.Background = BrSlotHover;
             _vm.HoveredSlot = slot;
+            _itemDetailScroll.Offset = default;
             UpdateInfoPanel();
         }
 
@@ -556,6 +573,16 @@ namespace MinecraftClient.Tui
             _titleText.Text = _vm.Title;
         }
 
+        internal void RefreshInventory()
+        {
+            _vm.RefreshFromContainer();
+            _currentHotbarSlot = _vm.Handler.GetCurrentSlot();
+            UpdateHotbarIndicators();
+            UpdateTitle();
+            UpdateInfoPanel();
+            OnContainerDataChanged();
+        }
+
         protected void CloseInventory()
         {
             if (_vm.WindowId != 0)
@@ -602,11 +629,7 @@ namespace MinecraftClient.Tui
                     break;
 
                 case Key.R:
-                    _vm.RefreshFromContainer();
-                    _currentHotbarSlot = _vm.Handler.GetCurrentSlot();
-                    UpdateHotbarIndicators();
-                    UpdateInfoPanel();
-                    OnContainerDataChanged();
+                    RefreshInventory();
                     e.Handled = true;
                     break;
             }
@@ -630,7 +653,7 @@ namespace MinecraftClient.Tui
         {
             base.OnAttachedToVisualTree(e);
             Focusable = true;
-            Focus();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => Focus(), Avalonia.Threading.DispatcherPriority.Loaded);
             AddHandler(KeyDownEvent, OnTunnelKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             SizeChanged += OnViewSizeChanged;
         }

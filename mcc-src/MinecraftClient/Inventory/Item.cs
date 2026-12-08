@@ -126,19 +126,10 @@ namespace MinecraftClient.Inventory
                     return null;
                 }
 
-                List<string> lores = new();
-                if (NBT is not null && NBT.ContainsKey("display"))
-                {
-                    if (NBT["display"] is Dictionary<string, object> displayProperties &&
-                        displayProperties.ContainsKey("Lore"))
-                    {
-                        object[] displayName = (object[])displayProperties["Lore"];
-                        lores.AddRange(from string st in displayName
-                                       let str = ChatParser.ParseText(st.ToString())
-                                       select str);
-                        return lores.ToArray();
-                    }
-                }
+                if (NBT is not null && NBT.TryGetValue("display", out object? display) &&
+                    display is Dictionary<string, object> displayProperties &&
+                    displayProperties.TryGetValue("Lore", out object? lore) && lore is object[] lines)
+                    return lines.OfType<string>().Select(line => ChatParser.ParseText(line)).ToArray();
 
                 return null;
             }

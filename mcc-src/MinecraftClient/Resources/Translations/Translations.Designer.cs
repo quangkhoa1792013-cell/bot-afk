@@ -6036,11 +6036,23 @@ namespace MinecraftClient {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to As a fallback, MCC has automatically switched [Console.General] ConsoleMode to &quot;classic&quot;. This will take effect after you restart MCC..
+        ///   Looks up a localized string similar to MCC is using classic mode for this session.
         /// </summary>
         internal static string mcc_tui_startup_fallback_classic {
             get {
                 return ResourceManager.GetString("mcc.tui_startup_fallback_classic", resourceCulture);
+            }
+        }
+
+        internal static string mcc_tui_terminal_unsupported {
+            get {
+                return ResourceManager.GetString("mcc.tui_terminal_unsupported", resourceCulture);
+            }
+        }
+
+        internal static string mcc_tui_startup_fallback_basic {
+            get {
+                return ResourceManager.GetString("mcc.tui_startup_fallback_basic", resourceCulture);
             }
         }
 
@@ -7068,7 +7080,7 @@ namespace MinecraftClient {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to LClick  Pick/Place....
+        ///   Looks up a localized string similar to Tab     Inspect....
         /// </summary>
         internal static string tui_inventory_controls_help {
             get {
@@ -7140,7 +7152,7 @@ namespace MinecraftClient {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Hover over a slot to see item details..
+        ///   Looks up a localized string similar to Hover over a slot or press Tab to see item details.
         /// </summary>
         internal static string tui_inventory_hover_hint {
             get {

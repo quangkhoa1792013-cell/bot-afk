@@ -183,20 +183,28 @@ namespace MinecraftClient
             if (!OperatingSystem.IsWindows())
                 InstallCursesNativeResolver();
 
+            Exception? tuiStartupError = null;
             if (!ConsoleIO.BasicIO && Config.Console.General.ConsoleMode == ConsoleModeType.tui)
             {
                 ConsoleIO.Backend?.Shutdown();
+                var tuiBackend = new Tui.TuiConsoleBackend();
+                ConsoleIO.Backend = tuiBackend;
                 try
                 {
-                    var tuiBackend = new Tui.TuiConsoleBackend();
-                    ConsoleIO.Backend = tuiBackend;
-                    tuiBackend.RunTuiMainLoop(args, startupState);
+                    // The TUI has released the terminal before exiting any remaining foreground threads.
+                    Environment.Exit(tuiBackend.RunTuiMainLoop(args, startupState));
+                    return;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (tuiBackend.GetView() == null)
                 {
-                    HandleTuiStartupFailure(ex);
+                    tuiStartupError = ex;
+                    if (ex is NotSupportedException)
+                    {
+                        ConsoleIO.Backend = null!;
+                        ConsoleIO.BasicIO = true;
+                        ConsoleIO.BasicIO_NoColor = true;
+                    }
                 }
-                return;
             }
 
             // Classic mode: init backend, then print and process startup state.
@@ -210,6 +218,9 @@ namespace MinecraftClient
                 // are never applied. Re-apply them now that the backend is ready.
                 Config.Console.OnSettingUpdate();
             }
+
+            if (tuiStartupError != null)
+                ReportTuiStartupFailure(tuiStartupError);
 
             if (!ProcessStartupState(startupState))
                 return;
@@ -240,19 +251,20 @@ namespace MinecraftClient
                 libraryName == "libcoreclr.so" ? (IntPtr)(-1) : IntPtr.Zero;
         }
 
-        private static void HandleTuiStartupFailure(Exception exception)
+        private static void ReportTuiStartupFailure(Exception exception)
         {
-            Config.Console.General.ConsoleMode = ConsoleModeType.classic;
-            WriteBackSettings(enableBackup: false);
-
-            ConsoleIO.Backend = new ClassicConsoleBackend();
-            ConsoleIO.Backend.Init();
-            Config.Console.OnSettingUpdate();
-
             ConsoleIO.WriteLineFormatted("§c" + Translations.mcc_tui_startup_failed);
-            ConsoleIO.WriteLine(exception.ToString());
-            ConsoleIO.WriteLineFormatted("§e" + Translations.mcc_report_issue);
-            ConsoleIO.WriteLineFormatted("§e" + Translations.mcc_tui_startup_fallback_classic);
+            if (exception is NotSupportedException)
+            {
+                ConsoleIO.WriteLine(exception.Message);
+                ConsoleIO.WriteLineFormatted("§e" + Translations.mcc_tui_startup_fallback_basic);
+            }
+            else
+            {
+                ConsoleIO.WriteLine(exception.ToString());
+                ConsoleIO.WriteLineFormatted("§e" + Translations.mcc_report_issue);
+                ConsoleIO.WriteLineFormatted("§e" + Translations.mcc_tui_startup_fallback_classic);
+            }
         }
 
         /// <summary>
@@ -1200,6 +1212,11 @@ namespace MinecraftClient
             EndOfflinePrompt();
             ConsoleInputRouter.ShutdownRouter();
             if (Config.Main.Advanced.PlayerHeadAsIcon && OperatingSystem.IsWindows()) { ConsoleIcon.RevertToMCCIcon(); }
+            if (ConsoleIO.Backend is Tui.TuiConsoleBackend tui)
+            {
+                tui.Shutdown(exitcode);
+                return;
+            }
             ConsoleIO.Backend?.Shutdown();
             Environment.Exit(exitcode);
         }

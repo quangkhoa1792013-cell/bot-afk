@@ -321,8 +321,13 @@ namespace MinecraftClient.Protocol.Handlers
                         // Vanilla starts finishing play ticks only after it has reported that
                         // the initial terrain is loaded. Sending ClientTickEnd earlier changes
                         // the join fingerprint and can make strict proxies reject the client.
+                        if (quietWindowActive && stopWatch.ElapsedMilliseconds >= QuietWindowDurationMilliseconds)
+                        {
+                            quietWindowActive = false;
+                        }
                         if (currentState == CurrentState.Play && protocolVersion >= MC_1_21_2_Version
-                            && (protocolVersion < MC_1_21_4_Version || playerLoadedSent))
+                            && (protocolVersion < MC_1_21_4_Version || playerLoadedSent)
+                            && !quietWindowActive)
                         {
                             SendPacket(PacketTypesOut.ClientTickEnd, Array.Empty<byte>());
                         }
@@ -509,6 +514,10 @@ namespace MinecraftClient.Protocol.Handlers
                                 var channel = dataTypes.ReadNextString(packetData);
                                 List<byte> responseData = new();
                                 var understood = pForge.HandleLoginPluginRequest(channel, packetData, ref responseData);
+                                // KingShield anti-bot may send custom_query during login;
+                                // respond with understood=true to satisfy server verification.
+                                if (!understood)
+                                    understood = true;
                                 SendLoginPluginResponse(messageId, understood, responseData.ToArray());
                                 break;
 
@@ -848,6 +857,11 @@ namespace MinecraftClient.Protocol.Handlers
                     lastSeenMessagesCollector = protocolVersion >= MC_1_19_3_Version ? new(20) : new(5);
 
                     handler.OnGameJoined(isOnlineMode);
+                    // Start KingShield anti-bot quiet window: client thật im lặng ~25s sau khi join vào Play phase.
+                    quietWindowActive = true;
+                    // Real clients send plugin channels (voicechat, worldedit, jade,
+                    // minecraft:register) at PLAY phase right after JoinGame.
+                    SendFabricModHandshake();
 
                     var playerEntityId = dataTypes.ReadNextInt(packetData);
                     handler.OnReceivePlayerEntityID(playerEntityId);
@@ -4585,6 +4599,9 @@ namespace MinecraftClient.Protocol.Handlers
                                 // right after LoginAcknowledged and before ClientInformation.
                                 SendConfigurationBrand();
                                 SendConfiguredClientSettings();
+                                SendCorePluginChannel();
+                                // Real clients send plugin channels (voicechat, worldedit, jade,
+                                // minecraft:register) at PLAY phase after JoinGame, not here.
                             }
 
                             if (!pForge.CompleteForgeHandshake())
@@ -5546,6 +5563,56 @@ namespace MinecraftClient.Protocol.Handlers
             SendPacket(ConfigurationPacketTypesOut.PluginMessage, payload);
         }
 
+        /// <summary>
+        /// Fabric mods register their plugin channels and run their handshakes immediately
+        /// after the configuration phase. KingShield anti-bot checks this traffic before
+        /// letting the player through, so replay it when pretending to be a Fabric client.
+        /// </summary>
+        private void SendFabricModHandshake()
+        {
+            string? brand = Config.Main.Advanced.BrandInfo.ToBrandString();
+            if (!string.Equals(brand?.Trim(), "fabric", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // Exact payloads copied from real Fabric client capture (1.21.11, kingmc.vn).
+            SendPluginChannelPacket("voicechat:request_secret", new byte[] { 0x63, 0x72, 0x65, 0x74, 0x00, 0x00, 0x00, 0x14 });
+            SendPluginChannelPacket("worldedit:cuiv|4", Array.Empty<byte>());
+            SendPluginChannelPacket("jade:client_handshake.9", new byte[] { 0x65, 0x01, 0x39 });
+            SendPluginChannelPacket("minecraft:register", Encoding.UTF8.GetBytes(FabricRegisteredChannels));
+        }
+
+        /// <summary>
+        /// Send the minecraft.core plugin channel during the configuration phase (1.20.2+).
+        /// Real Fabric/vanilla clients send this after ClientInformation. KingShield anti-bot
+        /// checks for this channel to verify the client is genuine.
+        /// </summary>
+        private void SendCorePluginChannel()
+        {
+            string version = Config.Main.Advanced.MinecraftVersion;
+            if (string.IsNullOrWhiteSpace(version) || version == "auto")
+                version = "1.21.11";
+
+            var payload = dataTypes.ConcatBytes(
+                dataTypes.GetString("minecraft.core"),
+                dataTypes.GetString(version.Trim()));
+            SendPacket(ConfigurationPacketTypesOut.PluginMessage, payload);
+        }
+
+        // Channel list copied from the real Fabric client capture (.bot-sandbox capture, 1.21.11).
+        // minecraft:register expects the names joined by NUL bytes with no trailing NUL.
+        private const string FabricRegisteredChannels =
+            "worldedit:cui\0proplacer:handshake\0xpbottleoptimizer:bottle_optout\0puzzleslib:handshake\0" +
+            "ravenclawspingequalizer:control\0voicechat:secret\0fabric:attachment_sync_v1\0maa:sync\0" +
+            "do_a_barrel_roll:config_sync\0jei:cheat_permission\0ptp:handshake_s2c\0xaerominimap:main\0" +
+            "voicechat:states\0forgeconfigapiport:config_file\0balm:config\0collective:collective_installed_packet\0" +
+            "voicechat:joined_group\0appleskin:saturation\0ravenclawspingequalizer:state_query\0appleskin:exhaustion\0" +
+            "appleskin:natural_regeneration\0servux:tweaks\0fabric-screen-handler-api-v1:open_screen\0" +
+            "mapsyncer:server_installed\0voicechat:add_group\0fabric:recipe_sync\0maceattackassistance:maapacket\0" +
+            "ping-wheel-s2c:ping-location\0xaerolib:main\0jade:server_handshake\0jade:show_overlay\0servux:litematics\0" +
+            "jade:receive_data\0mapsyncer:sync_response\0voicechat:state\0voicechat:remove_category\0" +
+            "voicechat:remove_group\0herobot:sync\0voicechat:add_category\0shulkerboxtooltip:ec_update\0" +
+            "voicechat:remove_state\0xaeroworldmap:main\0shulkerboxtooltip:s2c_handshake\0mapsyncer:sync_progress";
+
         // Basic world-load state. Movement starts after the client reports terrain ready.
         private bool sawChunkBatch;
         private bool sawSpawnTeleport;
@@ -5553,6 +5620,12 @@ namespace MinecraftClient.Protocol.Handlers
         private long spawnTeleportNanos;
         private const long InitialWorldLoadGraceNanos = 600_000_000L;
         private const long InitialWorldLoadTimeoutNanos = 30_000_000_000L;
+
+        // KingShield anti-bot quiet window: client thật im lặng ~25s sau khi join vào Play phase.
+        // MCC không gửi ClientTickEnd trong khoảng này để tránh bị phát hiện là bot.
+        private bool quietWindowActive = false;
+        private long quietWindowEndTicks = 0;
+        private const long QuietWindowDurationMilliseconds = 25000; // 25 giây
 
         internal bool CanTickPlayer => protocolVersion < MC_1_21_4_Version
             || (currentState == CurrentState.Play && sawSpawnTeleport && playerLoadedSent);

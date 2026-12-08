@@ -3308,7 +3308,7 @@ namespace MinecraftClient
                 playerInventory.Items.Remove(selectedSlotId);
             else heldItem.Count--;
 
-            DispatchBotEvent(bot => bot.OnInventoryUpdate(0));
+            NotifyInventoryUpdated(0);
         }
 
         /// <summary>
@@ -4090,8 +4090,8 @@ namespace MinecraftClient
                 inventoriesWithFullContents.Add(inventoryID);
                 bool playerInventoryChanged = SyncPlayerInventorySlotsFromWindow(inventories[inventoryID]);
                 if (playerInventoryChanged)
-                    DispatchBotEvent(bot => bot.OnInventoryUpdate(0));
-                DispatchBotEvent(bot => bot.OnInventoryUpdate(inventoryID));
+                    NotifyInventoryUpdated(0);
+                NotifyInventoryUpdated(inventoryID);
             }
         }
 
@@ -4133,10 +4133,16 @@ namespace MinecraftClient
                     else inventories[inventoryID].Items[slotID] = item;
 
                     if (SyncPlayerInventorySlotsFromWindow(inventories[inventoryID]))
-                        DispatchBotEvent(bot => bot.OnInventoryUpdate(0));
+                        NotifyInventoryUpdated(0);
                 }
             }
-            DispatchBotEvent(bot => bot.OnInventoryUpdate(inventoryID));
+            NotifyInventoryUpdated(inventoryID);
+        }
+
+        private void NotifyInventoryUpdated(int inventoryId)
+        {
+            DispatchBotEvent(bot => bot.OnInventoryUpdate(inventoryId));
+            Tui.InventoryTuiHost.NotifyInventoryUpdated(this, inventoryId);
         }
 
         /// <summary>

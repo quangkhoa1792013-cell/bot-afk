@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using Consolonia;
 using MinecraftClient.Inventory;
@@ -21,6 +22,26 @@ namespace MinecraftClient.Tui
         public static int ActiveWindowId { get; private set; }
 
         public static bool IsRunning => _isRunning;
+
+        internal static void NotifyInventoryUpdated(McClient handler, int windowId)
+        {
+            if (!_isRunning || ActiveHandler != handler || (windowId != 0 && windowId != ActiveWindowId))
+                return;
+
+            int activeWindowId = ActiveWindowId;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_isRunning || ActiveHandler != handler || ActiveWindowId != activeWindowId)
+                    return;
+
+                var content = ConsoleIO.Backend is TuiConsoleBackend tui
+                    ? tui.GetView()?.OverlayContent
+                    : (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+                        ?.MainWindow?.Content;
+                if (content is ContainerViewBase view)
+                    view.RefreshInventory();
+            });
+        }
 
         /// <summary>
         /// Called by McClient.OnInventoryClose when the server closes a container.
@@ -149,12 +170,11 @@ namespace MinecraftClient.Tui
             try
             {
                 OnSuspendConsole?.Invoke();
+                using var terminal = new TuiTerminalSession();
+                terminal.Start();
                 _classicEverLaunched = true;
 
-                AppBuilder builder = AppBuilder.Configure<InventoryApp>()
-                    .UseConsolonia()
-                    .UseAutoDetectedConsole()
-                    .LogToException();
+                AppBuilder builder = TuiTerminalSession.Configure(AppBuilder.Configure<InventoryApp>());
 
                 builder.StartWithConsoleLifetime(Array.Empty<string>());
             }
@@ -167,43 +187,11 @@ namespace MinecraftClient.Tui
             }
             finally
             {
-                RestoreTerminalState();
                 OnResumeConsole?.Invoke();
                 ActiveHandler = null;
                 _isRunning = false;
             }
         }
 
-        private static void RestoreTerminalState()
-        {
-            try
-            {
-                System.Console.Write("\x1b[?1049l");
-                System.Console.Write("\x1b[?25h");
-                System.Console.Write("\x1b[?1000l");
-                System.Console.Write("\x1b[?1002l");
-                System.Console.Write("\x1b[?1003l");
-                System.Console.Write("\x1b[?1006l");
-                System.Console.Write("\x1b[?2004l");
-                System.Console.Write("\x1b[0m");
-                System.Console.Write("\x1b(B");
-                System.Console.Out.Flush();
-
-                try
-                {
-                    using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                    {
-                        FileName = "stty",
-                        Arguments = "sane",
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                    });
-                    proc?.WaitForExit(2000);
-                }
-                catch { }
-            }
-            catch { }
-        }
     }
 }

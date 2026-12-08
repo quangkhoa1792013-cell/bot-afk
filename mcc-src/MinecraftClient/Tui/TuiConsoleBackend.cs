@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using Consolonia;
 
@@ -32,83 +30,42 @@ namespace MinecraftClient.Tui
         /// This blocks the calling thread until the TUI exits.
         /// Before blocking, it starts MCC's remaining initialization on a background thread.
         /// </summary>
-        internal void RunTuiMainLoop(string[] args, Program.StartupState startupState)
+        internal int RunTuiMainLoop(string[] args, Program.StartupState startupState)
         {
+            using var terminal = new TuiTerminalSession();
             Instance = this;
             _pendingStartupState = startupState;
 
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => RestoreTerminalState();
-
-            System.Console.CancelKeyPress += (_, e) =>
+            void OnCancelKeyPress(object? sender, ConsoleCancelEventArgs e)
             {
                 e.Cancel = true;
                 var view = _view;
                 if (view != null)
                     Dispatcher.UIThread.Post(() => view.HandleCtrlC());
-            };
+            }
 
-            new Thread(() =>
-            {
-                _viewReady.Wait();
-                ContinueMccStartup(args);
-            })
-            { Name = "MCC-Main", IsBackground = true }.Start();
-
-            AppBuilder builder = AppBuilder.Configure<MccTuiApp>()
-                .UseConsolonia()
-                .UseAutoDetectedConsole()
-                .LogToException();
-
+            System.Console.CancelKeyPress += OnCancelKeyPress;
             try
             {
-                builder.StartWithConsoleLifetime(Array.Empty<string>());
+                terminal.Start();
+                AppBuilder builder = TuiTerminalSession.Configure(AppBuilder.Configure<MccTuiApp>());
+
+                new Thread(() =>
+                {
+                    _viewReady.Wait();
+                    if (!_shutdownRequested)
+                        ContinueMccStartup(args);
+                })
+                { Name = "MCC-Main", IsBackground = true }.Start();
+
+                return builder.StartWithConsoleLifetime(Array.Empty<string>());
             }
             finally
             {
-                RestoreTerminalState();
-            }
-        }
-
-        private static volatile bool _terminalRestored;
-
-        private static void RestoreTerminalState()
-        {
-            if (_terminalRestored) return;
-            _terminalRestored = true;
-
-            try
-            {
-                System.Console.Write("\x1b[?1000l"); // disable X11 mouse
-                System.Console.Write("\x1b[?1001l"); // disable highlight mouse
-                System.Console.Write("\x1b[?1002l"); // disable button-event mouse
-                System.Console.Write("\x1b[?1003l"); // disable any-event mouse
-                System.Console.Write("\x1b[?1004l"); // disable focus events
-                System.Console.Write("\x1b[?1005l"); // disable UTF-8 mouse encoding
-                System.Console.Write("\x1b[?1006l"); // disable SGR mouse encoding
-                System.Console.Write("\x1b[?1015l"); // disable urxvt mouse encoding
-                System.Console.Write("\x1b[?1049l"); // leave alternate screen
-                System.Console.Write("\x1b[?25h");   // show cursor
-                System.Console.Write("\x1b[?7h");    // re-enable line wrap
-                System.Console.Write("\x1b[0m");     // reset attributes
-                System.Console.Write("\x1b[2J");     // clear entire screen
-                System.Console.Write("\x1b[H");      // cursor to home
-                System.Console.Out.Flush();
-            }
-            catch { }
-
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                try
-                {
-                    using var proc = Process.Start(new ProcessStartInfo
-                    {
-                        FileName = "stty",
-                        Arguments = "sane",
-                        UseShellExecute = false,
-                    });
-                    proc?.WaitForExit(500);
-                }
-                catch { }
+                _shutdownRequested = true;
+                _viewReady.Set();
+                System.Console.CancelKeyPress -= OnCancelKeyPress;
+                Instance = null;
             }
         }
 
@@ -257,28 +214,13 @@ namespace MinecraftClient.Tui
         {
         }
 
-        public void Shutdown()
+        public void Shutdown() => Shutdown(0);
+
+        internal void Shutdown(int exitCode)
         {
             _shutdownRequested = true;
-            RestoreTerminalState();
-
-            var lifetime = Application.Current?.ApplicationLifetime
-                as Avalonia.Controls.ApplicationLifetimes.IControlledApplicationLifetime;
-
-            if (lifetime != null)
-            {
-                if (Dispatcher.UIThread.CheckAccess())
-                    lifetime.Shutdown();
-                else
-                    Dispatcher.UIThread.Post(() => lifetime.Shutdown());
-            }
-
-            new Thread(() =>
-            {
-                Thread.Sleep(1000);
-                Environment.Exit(0);
-            })
-            { Name = "TUI-Exit-Guard", IsBackground = true }.Start();
+            if (Application.Current?.ApplicationLifetime is IControlledApplicationLifetime lifetime)
+                Dispatcher.UIThread.Post(() => lifetime.Shutdown(exitCode));
         }
 
         private volatile bool _shutdownRequested;

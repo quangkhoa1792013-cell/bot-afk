@@ -11,6 +11,9 @@
     <!-- Consolonia transitively pulls in Avalonia build tasks; MCC has no XAML resources,
          so disable the transitive Avalonia compilation to avoid file-lock races in parallel builds. -->
     <EnableAvaloniaCompilationByDefault>false</EnableAvaloniaCompilationByDefault>
+    <!-- Consolonia 11 registers a background render timer. MCC replaces it before creating a window. -->
+    <AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <PropertyGroup>
     <SignManifests>false</SignManifests>

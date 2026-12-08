@@ -2032,7 +2032,13 @@ You can use "/chunk status {0:0.0} {1:0.0} {2:0.0}" to check the chunk loading s
     <value>MCC encountered a problem while starting TUI mode.</value>
   </data>
   <data name="mcc.tui_startup_fallback_classic" xml:space="preserve">
-    <value>As a fallback, MCC has automatically switched [Console.General] ConsoleMode to "classic". This will take effect after you restart MCC.</value>
+    <value>MCC is using classic mode for this session.</value>
+  </data>
+  <data name="mcc.tui_terminal_unsupported" xml:space="preserve">
+    <value>This terminal does not support the cursor position reports required by TUI mode.</value>
+  </data>
+  <data name="mcc.tui_startup_fallback_basic" xml:space="preserve">
+    <value>MCC is using plain console mode for this session.</value>
   </data>
   <data name="mcc.report_issue" xml:space="preserve">
     <value>Please report this issue to the MCC Team.</value>
@@ -2488,7 +2494,8 @@ Logging in...</value>
     <value>[ Controls ]</value>
   </data>
   <data name="tui.inventory.controls_help" xml:space="preserve">
-    <value>LClick  Pick/Place
+    <value>Tab     Inspect
+LClick  Pick/Place
 RClick  Half/Place1
 Shift+C QuickMove
 Q       Drop x1
@@ -2518,8 +2525,7 @@ E/ESC   Exit</value>
     <value>Ft</value>
   </data>
   <data name="tui.inventory.hover_hint" xml:space="preserve">
-    <value>Hover over a slot to
-see item details.</value>
+    <value>Hover over a slot or press Tab to see item details.</value>
   </data>
   <data name="tui.inventory.slot_empty" xml:space="preserve">
     <value>(Empty)</value>

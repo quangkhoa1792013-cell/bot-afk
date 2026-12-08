@@ -143,24 +143,34 @@ namespace MinecraftClient.Tui
 
         public virtual void RefreshFromContainer()
         {
-            Inventory.Container? container = Handler.GetInventory(WindowId);
-            if (container == null)
+            var snapshot = Handler.InvokeOnMainThread(() =>
+            {
+                var container = Handler.GetInventory(WindowId);
+                var playerInventory = Handler.GetInventory(0);
+                Item? cursor = null;
+                if (playerInventory != null && playerInventory.Items.TryGetValue(-1, out var held))
+                    cursor = held.CloneWithCount(held.Count);
+                return (Title: container?.Title, Items: container?.Items.ToDictionary(
+                    slot => slot.Key, slot => slot.Value.CloneWithCount(slot.Value.Count)), Cursor: cursor);
+            });
+
+            if (snapshot.Items == null)
             {
                 StatusText = Translations.tui_inventory_container_not_found;
                 return;
             }
 
-            Title = string.Format(Translations.tui_inventory_title, WindowId, container.Title);
+            Title = string.Format(Translations.tui_inventory_title, WindowId, snapshot.Title);
 
             foreach (var kvp in SlotMap)
             {
-                Item? item = container.Items.TryGetValue(kvp.Key, out var it) ? it : null;
+                Item? item = snapshot.Items.GetValueOrDefault(kvp.Key);
                 kvp.Value.Update(item);
             }
 
-            UpdateCursorItem(container);
+            UpdateCursorItem(snapshot.Cursor);
             int itemCount = 0;
-            foreach (var kvp in container.Items)
+            foreach (var kvp in snapshot.Items)
             {
                 if (kvp.Key >= 0 && !kvp.Value.IsEmpty)
                     itemCount++;
@@ -170,10 +180,9 @@ namespace MinecraftClient.Tui
             OnPropertyChanged(nameof(HoveredSlotDetailText));
         }
 
-        protected void UpdateCursorItem(Inventory.Container _)
+        private void UpdateCursorItem(Item? cursorItem)
         {
-            var playerInv = Handler.GetInventory(0);
-            if (playerInv != null && playerInv.Items.TryGetValue(-1, out var cursorItem) && !cursorItem.IsEmpty)
+            if (cursorItem != null && !cursorItem.IsEmpty)
             {
                 CursorItemInfo = FormatItemDetail(cursorItem);
                 HasCursorItem = true;
@@ -197,6 +206,12 @@ namespace MinecraftClient.Tui
 
         private static void AppendItemExtras(StringBuilder sb, Item item)
         {
+            if (item.Lores is { } lore)
+            {
+                foreach (string line in lore)
+                    sb.AppendLine(Scripting.ChatBot.GetVerbatim(line));
+            }
+
             int damage = item.Damage;
             if (damage != 0)
             {
