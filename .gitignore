@@ -45,6 +45,8 @@ nohup.out
 .bot-sandbox-*/ 
 *.log
 log/
+logs/
+
 
 # --- generated backups and local test binaries ---
 *.tar.zst
@@ -59,3 +61,12 @@ log/
 /session-*.md
 /data/*.db-wal
 /.bot-sandbox-*/
+./tests/build/
+
+# --- etc ---
+/.freebuff/
+/.codex/
+/.aws/
+/.agent/
+./connectserver.md
+
