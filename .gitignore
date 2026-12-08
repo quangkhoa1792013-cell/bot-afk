@@ -61,7 +61,7 @@ logs/
 /session-*.md
 /data/*.db-wal
 /.bot-sandbox-*/
-./tests/build/
+/tests/build/
 
 # --- etc ---
 /.freebuff/
